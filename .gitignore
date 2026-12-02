@@ -1,0 +1,18 @@
+# Secretos
+.env
+
+# Archivos subidos por usuarios
+media/
+
+# Base de datos local
+db.sqlite3
+
+# Respaldos de datos (pueden incluir usuarios y contraseñas cifradas)
+datos.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Entorno virtual
+.venv/

@@ -1,0 +1,237 @@
+{% extends "formularios_inspecciones/base.html" %}
+
+{% block titulo %}Pauta {{ equipo.nombre }} · OT {{ ot.numero_sap }}{% endblock %}
+
+{% block estilos %}
+<style>
+  /* ---------- Encabezado tipo pauta ---------- */
+  .encabezado th { width: 1%; white-space: nowrap; text-align: left; }
+  .encabezado td { font-weight: 600; }
+  .leyenda { display: flex; gap: 16px; justify-content: flex-end; margin: 12px 0 8px; font-size: 12px; }
+  .leyenda span::before { content: ""; display: inline-block; width: 12px; height: 12px;
+                          margin-right: 4px; vertical-align: -2px; border: 1px solid; }
+  .leyenda .l-si::before { background: var(--si); border-color: var(--si-borde); }
+  .leyenda .l-no::before { background: var(--no); border-color: var(--no-borde); }
+  .leyenda .l-na::before { background: var(--na); border-color: var(--na-borde); }
+
+  /* ---------- Tabla de actividades ---------- */
+  .seccion { margin-top: 18px; }
+  .seccion h2 { margin: 0; padding: 6px 10px; background: var(--barra); color: #fff;
+                font-size: 14px; letter-spacing: .4px; }
+  .scroll { overflow-x: auto; }
+  .actividades { min-width: 1180px; }
+  .actividades td.num { text-align: center; font-weight: 700; width: 36px; }
+  .actividades td.comp { font-weight: 700; width: 130px; }
+  .actividades td.act { width: 200px; }
+  .actividades td.lim { width: 290px; }
+  .actividades td.ck { width: 46px; padding: 0; text-align: center; vertical-align: middle; }
+  .actividades td.obs { width: 250px; }
+  .actividades td.aviso { width: 110px; }
+  .actividades td.img { width: 170px; font-size: 12px; }
+
+  .ck label { display: flex; align-items: center; justify-content: center;
+              min-height: 42px; cursor: pointer; }
+  .ck input { width: 18px; height: 18px; cursor: pointer; }
+  .ck-si:has(input:checked) { background: var(--si); }
+  .ck-no:has(input:checked) { background: var(--no); }
+  .ck-na:has(input:checked) { background: var(--na); }
+
+  textarea, input[type=text] { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #b5b5b5; }
+  textarea { resize: vertical; min-height: 42px; }
+  textarea:required { border-color: var(--no-borde); background: #fff8f8; }
+  .img input[type=file] { width: 100%; font-size: 12px; }
+  .img .actual { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .img .actual img { width: 48px; height: 48px; object-fit: cover; border: 1px solid var(--borde); }
+
+  .res { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 11px;
+         font-weight: 700; border: 1px solid; text-transform: uppercase; }
+  .res-SI { background: var(--si); border-color: var(--si-borde); }
+  .res-NO { background: var(--no); border-color: var(--no-borde); }
+  .res-NA { background: var(--na); border-color: var(--na-borde); }
+  .res-INCOMPLETA { background: var(--inc); border-color: var(--inc-borde); }
+  .todo-si { display: block; margin-top: 6px; font-size: 11px; padding: 2px 6px;
+             cursor: pointer; background: #fff; border: 1px solid var(--borde); }
+
+  tr.con-error td { background: #fff3f3; }
+  .errores { margin: 4px 0 0; padding-left: 16px; color: var(--no-borde); font-size: 12px; }
+
+  /* ---------- Barra inferior ---------- */
+  .pie { position: sticky; bottom: 0; display: flex; justify-content: space-between;
+         align-items: center; gap: 12px; margin: 16px -16px -16px; padding: 10px 16px;
+         background: #fff; border-top: 2px solid var(--barra); }
+  .progreso { font-weight: 600; }
+  .progreso progress { width: 180px; vertical-align: middle; margin-left: 8px; }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h1 class="titulo-pauta">PAUTA DE INSPECCIÓN</h1>
+
+<table class="encabezado">
+  <tr>
+    <th>Actividad</th><td colspan="3">{{ ot.tipo_ot.pauta.descripcion|default:"—"|upper }}</td>
+    <th>N° OT</th><td>{{ ot.numero_sap }}</td>
+  </tr>
+  <tr>
+    <th>Nombre equipo</th><td>{{ ot.tipo_ot.nombre_equipo|upper }}</td>
+    <th>Equipo inspectores</th><td>{{ ot.tipo_ot.equipo_inspectores|upper }}</td>
+    <th>Fecha</th><td>{{ ot.fecha|date:"d-m-Y" }}</td>
+  </tr>
+  <tr>
+    <th>Área</th><td>{{ equipo.area.nombre|upper }}</td>
+    <th>Ubicación técnica</th><td>{{ ot.tipo_ot.ubicacion_tecnica|default:"—" }}</td>
+    <th>Estatus equipo</th><td>{{ ot.tipo_ot.estatus|default:"—"|upper }}</td>
+  </tr>
+  <tr>
+    <th>TAG equipo</th><td colspan="3">{{ ot.tipo_ot.tag|default:equipo.tag }}</td>
+    <th>Personas / HH</th><td>{{ ot.tipo_ot.personas|default:"—" }} / {{ ot.tipo_ot.hh|default:"—" }}</td>
+  </tr>
+</table>
+
+<div class="leyenda">
+  <span class="l-si">Cumple</span><span class="l-no">No cumple</span><span class="l-na">No aplica</span>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="form-pauta">
+  {% csrf_token %}
+
+  {% for s in secciones %}
+  <div class="seccion">
+    <h2>{{ forloop.counter }}. {{ s.titulo }}</h2>
+    <div class="scroll">
+      <table class="actividades">
+        <thead>
+          <tr>
+            <th rowspan="2">N°</th>
+            <th rowspan="2">Componentes</th>
+            <th rowspan="2">Descripción de actividad</th>
+            <th rowspan="2">Límites permisibles</th>
+            <th colspan="3">Cumple</th>
+            <th rowspan="2">Observación</th>
+            <th rowspan="2">N° aviso</th>
+            <th rowspan="2">Respaldo</th>
+          </tr>
+          <tr><th>SI</th><th>NO</th><th>N/A</th></tr>
+        </thead>
+        <tbody>
+          {% for f in s.filas %}
+          {% with i=f.limite.id_limite %}
+          <tr data-car="{{ f.limite.caracteristica_id }}" class="{% if f.errores %}con-error{% endif %}">
+            {% if f.primera_comp %}
+              <td class="num" rowspan="{{ f.rowspan_comp }}">{{ f.numero }}</td>
+              <td class="comp" rowspan="{{ f.rowspan_comp }}">{{ f.componente.nombre }}</td>
+            {% endif %}
+            {% if f.primera_car %}
+              <td class="act" rowspan="{{ f.rowspan_car }}">
+                {{ f.caracteristica.nombre }}
+                <div><span class="res res-{{ f.resultado }}" id="res-{{ f.caracteristica.id_caracteristica }}">
+                  {% if f.resultado == "SI" %}Cumple{% elif f.resultado == "NO" %}No cumple{% elif f.resultado == "NA" %}No aplica{% else %}Incompleta{% endif %}
+                </span></div>
+                {% if f.rowspan_car > 1 %}
+                  <button type="button" class="todo-si" data-car="{{ f.caracteristica.id_caracteristica }}">Marcar todo SI</button>
+                {% endif %}
+              </td>
+            {% endif %}
+            <td class="lim">• {{ f.limite.descripcion }}</td>
+            <td class="ck ck-si"><label title="Cumple"><input type="radio" name="cumple_{{ i }}" value="SI" {% if f.valor.cumple == "SI" %}checked{% endif %}></label></td>
+            <td class="ck ck-no"><label title="No cumple"><input type="radio" name="cumple_{{ i }}" value="NO" {% if f.valor.cumple == "NO" %}checked{% endif %}></label></td>
+            <td class="ck ck-na"><label title="No aplica"><input type="radio" name="cumple_{{ i }}" value="NA" {% if f.valor.cumple == "NA" %}checked{% endif %}></label></td>
+            <td class="obs">
+              <textarea name="obs_{{ i }}" rows="2" {% if f.valor.cumple == "NO" %}required{% endif %}>{{ f.valor.observacion }}</textarea>
+              {% if f.errores %}<ul class="errores">{% for e in f.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+            </td>
+            <td class="aviso">
+              <input type="text" name="aviso_{{ i }}" value="{{ f.valor.aviso }}" inputmode="numeric" maxlength="12" pattern="\d*" placeholder="Opcional">
+            </td>
+            <td class="img">
+              {% if f.evento.imagen %}
+                <div class="actual">
+                  <a href="{{ f.evento.imagen.url }}" target="_blank" rel="noopener"><img src="{{ f.evento.imagen.url }}" alt="Respaldo"></a>
+                  <label><input type="checkbox" name="borrar_img_{{ i }}" value="1"> Quitar</label>
+                </div>
+              {% endif %}
+              <input type="file" name="img_{{ i }}" accept="image/*">
+            </td>
+          </tr>
+          {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% empty %}
+    <p>Este equipo todavía no tiene componentes con puntos de inspección cargados.</p>
+  {% endfor %}
+
+  <div class="pie">
+    <span class="progreso">
+      <span id="marcados">{{ marcados }}</span> / {{ total }} puntos marcados
+      <progress id="barra" max="{{ total }}" value="{{ marcados }}"></progress>
+    </span>
+    <span>
+      <a class="btn sec" href="{% url 'formularios_inspecciones:seleccionar' %}">Volver</a>
+      <button class="btn" type="submit">Guardar inspección</button>
+    </span>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("form-pauta");
+  const etiquetas = { SI: "Cumple", NO: "No cumple", NA: "No aplica", INCOMPLETA: "Incompleta" };
+
+  function valorFila(tr) {
+    const r = tr.querySelector('input[type=radio]:checked');
+    return r ? r.value : "";
+  }
+
+  function actualizarCaracteristica(idCar) {
+    const filas = form.querySelectorAll('tr[data-car="' + idCar + '"]');
+    const valores = Array.from(filas, valorFila);
+    let res = "INCOMPLETA";
+    if (valores.every(Boolean)) {
+      res = valores.includes("NO") ? "NO" : valores.includes("SI") ? "SI" : "NA";
+    }
+    const badge = document.getElementById("res-" + idCar);
+    if (badge) { badge.className = "res res-" + res; badge.textContent = etiquetas[res]; }
+  }
+
+  function actualizarProgreso() {
+    const total = form.querySelectorAll("tr[data-car]").length;
+    const marcados = Array.from(form.querySelectorAll("tr[data-car]")).filter(valorFila).length;
+    document.getElementById("marcados").textContent = marcados;
+    document.getElementById("barra").value = marcados;
+  }
+
+  form.addEventListener("change", function (ev) {
+    if (ev.target.type !== "radio") return;
+    const tr = ev.target.closest("tr");
+    // Observación obligatoria cuando NO cumple
+    tr.querySelector("textarea").required = ev.target.value === "NO";
+    actualizarCaracteristica(tr.dataset.car);
+    actualizarProgreso();
+  });
+
+  form.querySelectorAll(".todo-si").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      form.querySelectorAll('tr[data-car="' + btn.dataset.car + '"]').forEach(function (tr) {
+        const si = tr.querySelector('input[value="SI"]');
+        si.checked = true;
+        tr.querySelector("textarea").required = false;
+      });
+      actualizarCaracteristica(btn.dataset.car);
+      actualizarProgreso();
+    });
+  });
+
+  // Aviso si se intenta salir con cambios sin guardar
+  let sucio = false;
+  form.addEventListener("input", function () { sucio = true; });
+  form.addEventListener("change", function () { sucio = true; });
+  form.addEventListener("submit", function () { sucio = false; });
+  window.addEventListener("beforeunload", function (e) { if (sucio) { e.preventDefault(); e.returnValue = ""; } });
+})();
+</script>
+{% endblock %}

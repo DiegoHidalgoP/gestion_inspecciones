@@ -1,0 +1,48 @@
+{% extends "formularios_inspecciones/base.html" %}
+
+{% block titulo %}Nueva inspección{% endblock %}
+
+{% block estilos %}
+<style>
+  .sel { max-width: 560px; margin: 0 auto; }
+  .sel label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  .sel select { width: 100%; padding: 8px; font-size: 15px; }
+  .sel .acciones { margin-top: 20px; }
+  .aviso-vacio { padding: 12px; background: var(--inc); border: 1px solid var(--inc-borde); }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h1 class="titulo-pauta">PAUTA DE INSPECCIÓN</h1>
+<div class="sel">
+  {% if not ordenes %}
+    <p class="aviso-vacio">
+      Todavía no hay órdenes de trabajo cargadas.
+      <a href="{% url 'admin:formularios_inspecciones_ordensap_add' %}">Crear una OT en el panel de administración</a>.
+    </p>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      <label for="ot">Orden de trabajo</label>
+      <select id="ot" name="ot" required>
+        <option value="">— Selecciona la OT —</option>
+        {% for o in ordenes %}
+          <option value="{{ o.id_ot }}">OT {{ o.numero_sap }} · {{ o.fecha|date:"d-m-Y" }} · {{ o.descripcion }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="equipo">Equipo</label>
+      <select id="equipo" name="equipo" required>
+        <option value="">— Selecciona el equipo —</option>
+        {% for e, tiene_pauta in equipos %}
+          <option value="{{ e.id_equipo }}" {% if not tiene_pauta %}disabled{% endif %}>
+            {{ e.nombre }} ({{ e.tag }}) — {{ e.area.nombre }}{% if not tiene_pauta %} · sin pauta cargada{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+
+      <div class="acciones"><button class="btn" type="submit">Abrir pauta</button></div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

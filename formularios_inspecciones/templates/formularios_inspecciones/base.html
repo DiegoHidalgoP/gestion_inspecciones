@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Pauta de inspección{% endblock %}</title>
+  <style>
+    :root {
+      --borde: #8c8c8c;
+      --cabecera: #d9d9d9;
+      --barra: #2b2b2b;
+      --fondo: #eef0f2;
+      --texto: #1a1a1a;
+      --si: #d7f0d9;   --si-borde: #2e7d32;
+      --no: #fbdada;   --no-borde: #c62828;
+      --na: #e6e6e6;   --na-borde: #616161;
+      --inc: #fff4cc;  --inc-borde: #b28704;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fondo); color: var(--texto);
+           font: 14px/1.35 "Segoe UI", Arial, sans-serif; }
+    .barra-sup { display: flex; justify-content: space-between; align-items: center;
+                 padding: 8px 16px; background: var(--barra); color: #fff; font-size: 13px; }
+    .barra-sup a { color: #fff; }
+    .hoja { max-width: 1400px; margin: 16px auto; background: #fff;
+            border: 1px solid var(--borde); padding: 16px; }
+    h1.titulo-pauta { margin: 0 0 12px; text-align: center; font-size: 20px; letter-spacing: .5px; }
+    .mensajes { list-style: none; margin: 0 0 12px; padding: 0; }
+    .mensajes li { padding: 10px 12px; border: 1px solid; margin-bottom: 6px; }
+    .mensajes .success { background: var(--si); border-color: var(--si-borde); }
+    .mensajes .error { background: var(--no); border-color: var(--no-borde); }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid var(--borde); padding: 6px 8px; vertical-align: top; }
+    th { background: var(--cabecera); font-size: 12px; text-transform: uppercase; text-align: center; }
+    .btn { display: inline-block; padding: 8px 16px; border: 1px solid var(--barra);
+           background: var(--barra); color: #fff; font-weight: 600; cursor: pointer;
+           text-decoration: none; font-size: 14px; }
+    .btn.sec { background: #fff; color: var(--barra); }
+    @media (max-width: 700px) { .hoja { margin: 0; border: 0; padding: 12px 16px; } }
+  </style>
+  {% block estilos %}{% endblock %}
+</head>
+<body>
+  <div class="barra-sup">
+    <span><a href="{% url 'formularios_inspecciones:seleccionar' %}">Formularios de inspección</a></span>
+    <span>{{ request.user.get_full_name|default:request.user.username }}</span>
+  </div>
+  <div class="hoja">
+    {% if messages %}
+      <ul class="mensajes">
+        {% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block contenido %}{% endblock %}
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
