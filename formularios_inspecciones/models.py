@@ -64,7 +64,7 @@ class ApronFeeder(models.Model):
         return f"Apron {self.equipo.tag}"
 
 
-# ===== Componentes y puntos de inspección =====
+# ===== Componentes, subcomponentes y características =====
 
 class Componente(models.Model):
     id_componente = models.AutoField(primary_key=True)
@@ -80,38 +80,39 @@ class Componente(models.Model):
         return f"{self.equipo.tag} / {self.nombre}"
 
 
-class CaracteristicaComponente(models.Model):
-    id_caracteristica = models.AutoField(primary_key=True)
+class Subcomponente(models.Model):
+    id_subcomponente = models.AutoField(primary_key=True)
     componente = models.ForeignKey(Componente, on_delete=models.PROTECT,
-                                   related_name="caracteristicas",
+                                   related_name="subcomponentes",
                                    db_column="id_componente")
     nombre = models.CharField(max_length=150)
 
     class Meta:
-        db_table = "caracteristicas_componentes"
+        db_table = "subcomponente"
 
     def __str__(self):
         return f"{self.componente} / {self.nombre}"
 
 
-class LimitePermisible(models.Model):
-    id_limite = models.AutoField(primary_key=True)
-    caracteristica = models.ForeignKey(CaracteristicaComponente,
-                                       on_delete=models.PROTECT,
-                                       related_name="limites",
-                                       db_column="id_caracteristica")
+class CaracteristicaSubcomponente(models.Model):
+    """Punto inspeccionable de un subcomponente (ej. Caliper A..F)."""
+
+    id_caracteristica = models.AutoField(primary_key=True)
+    subcomponente = models.ForeignKey(Subcomponente, on_delete=models.PROTECT,
+                                      related_name="caracteristicas",
+                                      db_column="id_subcomponente")
     descripcion = models.CharField(max_length=200)
     orden = models.IntegerField(default=0)
 
     class Meta:
-        db_table = "limites_permisibles"
-        ordering = ["caracteristica", "orden"]
+        db_table = "caracteristicas_subcomponente"
+        ordering = ["subcomponente", "orden"]
 
     def __str__(self):
-        return f"{self.caracteristica} / {self.descripcion}"
+        return f"{self.subcomponente} / {self.descripcion}"
 
 
-# ===== Órdenes de trabajo =====
+# ===== Tipos de pauta =====
 
 class TipoPauta(models.Model):
     id_pauta = models.AutoField(primary_key=True)
@@ -130,41 +131,6 @@ class TipoPauta(models.Model):
         return self.descripcion
 
 
-class ClasificacionOT(models.Model):
-    id_tipo_ot = models.AutoField(primary_key=True)
-    pauta = models.ForeignKey(TipoPauta, on_delete=models.PROTECT, null=True, blank=True,
-                              related_name="clasificaciones", db_column="id_pauta")
-    equipo_inspectores = models.CharField(max_length=100)
-    ubicacion_tecnica = models.CharField(max_length=40, blank=True)
-    tag = models.CharField(max_length=50, blank=True)
-    nombre_equipo = models.CharField(max_length=150)
-    estatus = models.CharField(max_length=50, blank=True)
-    personas = models.IntegerField(null=True, blank=True)
-    hh = models.IntegerField(null=True, blank=True)
-
-    class Meta:
-        db_table = "clasificacion_ot"
-
-    def __str__(self):
-        return f"{self.nombre_equipo} ({self.equipo_inspectores})"
-
-
-class OrdenSap(models.Model):
-    id_ot = models.AutoField(primary_key=True)
-    tipo_ot = models.ForeignKey(ClasificacionOT, on_delete=models.PROTECT,
-                                related_name="ordenes", db_column="id_tipo_ot")
-    numero_sap = models.CharField(max_length=12, unique=True)
-    descripcion = models.CharField(max_length=200)
-    fecha = models.DateField()
-
-    class Meta:
-        db_table = "ordenes_sap"
-        ordering = ["-fecha"]
-
-    def __str__(self):
-        return f"OT {self.numero_sap}"
-
-
 # ===== Inspección =====
 
 def ruta_imagen_inspeccion(instance, filename):
@@ -179,9 +145,11 @@ class EventoInspeccion(models.Model):
         NA = "NA", "No aplica"
 
     id_inspeccion = models.AutoField(primary_key=True)
-    limite = models.ForeignKey(LimitePermisible, on_delete=models.PROTECT,
-                               related_name="eventos", db_column="id_limite")
-    ot = models.ForeignKey(OrdenSap, on_delete=models.PROTECT,
+    caracteristica = models.ForeignKey(CaracteristicaSubcomponente,
+                                       on_delete=models.PROTECT,
+                                       related_name="eventos",
+                                       db_column="id_caracteristica")
+    ot = models.ForeignKey("data_sap.OrdenSap", on_delete=models.PROTECT,
                            related_name="eventos", db_column="id_ot")
     cumple = models.CharField(max_length=2, choices=Cumple.choices)
     observacion = models.TextField(null=True, blank=True)
@@ -195,9 +163,9 @@ class EventoInspeccion(models.Model):
     class Meta:
         db_table = "evento_inspeccion"
         constraints = [
-            models.UniqueConstraint(fields=["ot", "limite"],
-                                    name="uq_evento_ot_limite"),
+            models.UniqueConstraint(fields=["ot", "caracteristica"],
+                                    name="uq_evento_ot_caracteristica"),
         ]
 
     def __str__(self):
-        return f"{self.ot} - {self.limite} - {self.cumple}"
+        return f"{self.ot} - {self.caracteristica} - {self.cumple}"

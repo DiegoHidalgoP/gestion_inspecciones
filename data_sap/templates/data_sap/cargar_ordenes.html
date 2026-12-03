@@ -1,0 +1,134 @@
+{% extends "formularios_inspecciones/base.html" %}
+
+{% block titulo %}Cargar órdenes de trabajo{% endblock %}
+
+{% block estilos %}
+<style>
+  .ayuda { margin: 0 0 8px; color: #444; }
+  .ayuda code { background: var(--fondo); padding: 1px 4px; }
+  textarea.pegar { width: 100%; min-height: 180px; padding: 8px; font: 13px/1.4 Consolas, monospace;
+                   border: 1px solid var(--borde); white-space: pre; }
+  .acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .aviso-editar { display: none; color: var(--inc-borde); font-weight: 600; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .resumen { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 8px; }
+  .chip { padding: 3px 10px; border: 1px solid; font-size: 12px; font-weight: 700; }
+  .scroll { overflow-x: auto; }
+  .previa { min-width: 900px; }
+  .previa td.c { text-align: center; white-space: nowrap; }
+  .previa select { width: 100%; max-width: 420px; padding: 4px; font: inherit; }
+  .previa .equipo { font-size: 12px; color: #555; margin-top: 2px; }
+  .previa ul { margin: 0; padding-left: 16px; }
+
+  .e-ok { background: var(--si); border-color: var(--si-borde); }
+  .e-sin_clasificacion { background: var(--inc); border-color: var(--inc-borde); }
+  .e-existe { background: var(--na); border-color: var(--na-borde); }
+  .e-error { background: var(--no); border-color: var(--no-borde); }
+  tr.f-sin_clasificacion td { background: #fffbea; }
+  tr.f-error td { background: #fff3f3; }
+  tr.f-existe td { color: #666; }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h1 class="titulo-pauta">CARGAR ÓRDENES DE TRABAJO</h1>
+
+<form method="post" id="form-ot">
+  {% csrf_token %}
+  <p class="ayuda">
+    Pega las líneas copiadas desde SAP, una OT por línea:
+    <code>fecha</code> · <code>N° SAP</code> · <code>descripción</code>
+    (por ejemplo <code>23.11.2026&nbsp;&nbsp;111005683&nbsp;&nbsp;S48 INSPECCION ADI MEC POLINES CT CP01</code>).
+    La descripción se compara con las de <em>Clasificación OT</em> para asignar el tipo de OT.
+  </p>
+  <textarea class="pegar" name="texto" id="texto" spellcheck="false" required>{{ texto }}</textarea>
+
+  {% if filas %}
+  <div class="resumen">
+    <span class="chip e-ok">{{ resumen.ok }} listas</span>
+    <span class="chip e-sin_clasificacion">{{ resumen.sin_clasificacion }} sin clasificación</span>
+    <span class="chip e-existe">{{ resumen.existe }} ya registradas</span>
+    <span class="chip e-error">{{ resumen.error }} con error</span>
+  </div>
+  <div class="scroll">
+    <table class="previa">
+      <thead>
+        <tr><th>Línea</th><th>Fecha</th><th>N° SAP</th><th>Descripción</th><th>Clasificación OT</th><th>Estado</th></tr>
+      </thead>
+      <tbody>
+      {% for f in filas %}
+        <tr class="f-{{ f.estado }}">
+          <td class="c">{{ f.linea }}</td>
+          <td class="c">{{ f.fecha|date:"d-m-Y"|default:"—" }}</td>
+          <td class="c">{{ f.numero_sap|default:"—" }}</td>
+          <td>{{ f.descripcion|default:f.texto }}</td>
+          <td>
+            {% if f.estado == "error" %}
+              <ul>{% for e in f.errores %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% elif f.estado == "existe" %}
+              Ya registrada el {{ f.existente.fecha|date:"d-m-Y" }} como «{{ f.existente.id_tipo_ot.descripcion }}»
+            {% else %}
+              <select name="tipo_{{ f.linea }}" class="sel-tipo">
+                <option value="">— Elegir clasificación —</option>
+                {% if f.sugerencias %}
+                  <optgroup label="Más parecidas">
+                    {% for c, s in f.sugerencias %}
+                      <option value="{{ c.id_tipo_ot }}" {% if c.id_tipo_ot == f.clasificacion.id_tipo_ot %}selected{% endif %}>{{ c.descripcion }} ({% widthratio s 1 100 %}%)</option>
+                    {% endfor %}
+                  </optgroup>
+                {% endif %}
+                <optgroup label="Todas">
+                  {% for c in clasificaciones %}
+                    <option value="{{ c.id_tipo_ot }}" {% if c.id_tipo_ot == f.clasificacion.id_tipo_ot %}selected{% endif %}>{{ c.descripcion }}</option>
+                  {% endfor %}
+                </optgroup>
+              </select>
+              {% if f.clasificacion %}
+                <div class="equipo">
+                  {% if f.exacta %}Coincidencia exacta{% else %}Elegida a mano{% endif %}
+                  · Equipo: {{ f.clasificacion.equipo.nombre|default:"sin equipo" }}
+                  · {{ f.clasificacion.inspectores }}
+                </div>
+              {% endif %}
+            {% endif %}
+          </td>
+          <td class="c">
+            <span class="chip e-{{ f.estado }}">
+              {% if f.estado == "ok" %}Lista{% elif f.estado == "sin_clasificacion" %}Sin clasificación{% elif f.estado == "existe" %}Ya registrada{% else %}Error{% endif %}
+            </span>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="acciones">
+    <button class="btn sec" type="submit" name="accion" value="previsualizar">
+      {% if filas %}Actualizar vista previa{% else %}Vista previa{% endif %}
+    </button>
+    {% if filas %}
+      <button class="btn" type="submit" name="accion" value="guardar" id="btn-guardar"
+              {% if not resumen.ok %}disabled{% endif %}>Guardar {{ resumen.ok }} OT listas</button>
+      <span class="aviso-editar" id="aviso-editar">Cambiaste el texto o una clasificación: actualiza la vista previa antes de guardar.</span>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const guardar = document.getElementById("btn-guardar");
+  if (!guardar) return;
+  const aviso = document.getElementById("aviso-editar");
+  function bloquear() { guardar.disabled = true; aviso.style.display = "inline"; }
+  // Si el texto cambia, los números de línea ya no calzan con la vista previa
+  document.getElementById("texto").addEventListener("input", bloquear);
+  // Al elegir una clasificación a mano hay que volver a validar la fila
+  document.querySelectorAll(".sel-tipo").forEach(function (s) { s.addEventListener("change", bloquear); });
+})();
+</script>
+{% endblock %}

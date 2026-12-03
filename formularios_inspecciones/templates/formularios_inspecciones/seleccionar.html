@@ -8,6 +8,8 @@
   .sel label { display: block; font-weight: 600; margin: 14px 0 4px; }
   .sel select { width: 100%; padding: 8px; font-size: 15px; }
   .sel .acciones { margin-top: 20px; }
+  .sel .paso { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--borde); }
+  .sel .nota { margin: 4px 0 0; font-size: 12px; color: #555; }
   .aviso-vacio { padding: 12px; background: var(--inc); border: 1px solid var(--inc-borde); }
 </style>
 {% endblock %}
@@ -15,23 +17,42 @@
 {% block contenido %}
 <h1 class="titulo-pauta">PAUTA DE INSPECCIÓN</h1>
 <div class="sel">
-  {% if not ordenes %}
+  {% if not fechas %}
     <p class="aviso-vacio">
-      Todavía no hay órdenes de trabajo cargadas.
-      <a href="{% url 'admin:formularios_inspecciones_ordensap_add' %}">Crear una OT en el panel de administración</a>.
+      No hay órdenes de trabajo para esta pauta. Solo aparecen las OT cuya
+      clasificación tiene la pauta del formulario.
+      <a href="{% url 'data_sap:cargar_ordenes' %}">Cargar órdenes de trabajo</a>.
     </p>
   {% else %}
-    <form method="post">
+    {# Paso 1: fecha (GET, para que la URL se pueda recargar o compartir) #}
+    <form method="get" id="form-fecha">
+      <label for="fecha">1. Fecha de la OT</label>
+      <select id="fecha" name="fecha">
+        {% for f in fechas %}
+          <option value="{{ f.fecha|date:'Y-m-d' }}" {% if f.fecha == fecha %}selected{% endif %}>
+            {{ f.fecha|date:"d-m-Y" }} · {{ f.cantidad }} OT
+          </option>
+        {% endfor %}
+      </select>
+      <noscript><div class="acciones"><button class="btn sec" type="submit">Ver OT de esa fecha</button></div></noscript>
+    </form>
+
+    {# Paso 2: OT de esa fecha y equipo #}
+    <form method="post" class="paso">
       {% csrf_token %}
-      <label for="ot">Orden de trabajo</label>
+      <input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
+
+      <label for="ot">2. Orden de trabajo</label>
       <select id="ot" name="ot" required>
-        <option value="">— Selecciona la OT —</option>
+        {% if ordenes|length != 1 %}<option value="">— Selecciona la OT —</option>{% endif %}
         {% for o in ordenes %}
-          <option value="{{ o.id_ot }}">OT {{ o.numero_sap }} · {{ o.fecha|date:"d-m-Y" }} · {{ o.descripcion }}</option>
+          <option value="{{ o.id_ot }}" data-equipo="{{ o.id_tipo_ot.equipo_id|default:'' }}">
+            OT {{ o.numero_sap }} · {{ o.id_tipo_ot.descripcion }}
+          </option>
         {% endfor %}
       </select>
 
-      <label for="equipo">Equipo</label>
+      <label for="equipo">3. Equipo</label>
       <select id="equipo" name="equipo" required>
         <option value="">— Selecciona el equipo —</option>
         {% for e, tiene_pauta in equipos %}
@@ -40,9 +61,33 @@
           </option>
         {% endfor %}
       </select>
+      <p class="nota">Se elige automáticamente el equipo de la clasificación de la OT; puedes cambiarlo.</p>
 
       <div class="acciones"><button class="btn" type="submit">Abrir pauta</button></div>
     </form>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const fecha = document.getElementById("fecha");
+  if (!fecha) return;
+  // Al cambiar la fecha se recarga la lista de OT de ese día
+  fecha.addEventListener("change", function () { document.getElementById("form-fecha").submit(); });
+
+  // Al elegir una OT se propone el equipo de su clasificación (si tiene pauta cargada)
+  const ot = document.getElementById("ot");
+  const equipo = document.getElementById("equipo");
+  function proponerEquipo() {
+    const op = ot.selectedOptions[0];
+    const id = op && op.dataset.equipo;
+    const destino = id && equipo.querySelector('option[value="' + id + '"]');
+    if (destino && !destino.disabled) equipo.value = id;
+  }
+  ot.addEventListener("change", proponerEquipo);
+  proponerEquipo();
+})();
+</script>
 {% endblock %}

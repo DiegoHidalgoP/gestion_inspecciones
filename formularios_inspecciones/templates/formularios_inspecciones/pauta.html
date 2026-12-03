@@ -69,22 +69,23 @@
 
 <table class="encabezado">
   <tr>
-    <th>Actividad</th><td colspan="3">{{ ot.tipo_ot.pauta.descripcion|default:"—"|upper }}</td>
+    <th>Actividad</th><td colspan="3">{{ ot.id_tipo_ot.descripcion|upper }}</td>
     <th>N° OT</th><td>{{ ot.numero_sap }}</td>
   </tr>
   <tr>
-    <th>Nombre equipo</th><td>{{ ot.tipo_ot.nombre_equipo|upper }}</td>
-    <th>Equipo inspectores</th><td>{{ ot.tipo_ot.equipo_inspectores|upper }}</td>
+    <th>Nombre equipo</th><td>{{ ot.id_tipo_ot.equipo.nombre|default:"—"|upper }}</td>
+    <th>Inspectores</th><td>{{ ot.id_tipo_ot.inspectores|upper }}</td>
     <th>Fecha</th><td>{{ ot.fecha|date:"d-m-Y" }}</td>
   </tr>
   <tr>
     <th>Área</th><td>{{ equipo.area.nombre|upper }}</td>
-    <th>Ubicación técnica</th><td>{{ ot.tipo_ot.ubicacion_tecnica|default:"—" }}</td>
-    <th>Estatus equipo</th><td>{{ ot.tipo_ot.estatus|default:"—"|upper }}</td>
+    <th>Ubicación técnica</th><td>{{ ot.id_tipo_ot.ubicacion_tecnica|default:"—" }}</td>
+    <th>Estatus equipo</th><td>{{ ot.id_tipo_ot.estatus|default:"—"|upper }}</td>
   </tr>
   <tr>
-    <th>TAG equipo</th><td colspan="3">{{ ot.tipo_ot.tag|default:equipo.tag }}</td>
-    <th>Personas / HH</th><td>{{ ot.tipo_ot.personas|default:"—" }} / {{ ot.tipo_ot.hh|default:"—" }}</td>
+    <th>TAG equipo</th><td>{{ ot.id_tipo_ot.tag|default:ot.id_tipo_ot.equipo.tag }}</td>
+    <th>Pauta</th><td>{{ ot.id_tipo_ot.pauta.descripcion|default:"—"|upper }}</td>
+    <th>Personas / HH</th><td>{{ ot.id_tipo_ot.personas|default:"—" }} / {{ ot.id_tipo_ot.hh|default:"—" }}</td>
   </tr>
 </table>
 
@@ -115,24 +116,24 @@
         </thead>
         <tbody>
           {% for f in s.filas %}
-          {% with i=f.limite.id_limite %}
-          <tr data-car="{{ f.limite.caracteristica_id }}" class="{% if f.errores %}con-error{% endif %}">
+          {% with i=f.caracteristica.id_caracteristica %}
+          <tr data-car="{{ f.caracteristica.subcomponente_id }}" class="{% if f.errores %}con-error{% endif %}">
             {% if f.primera_comp %}
               <td class="num" rowspan="{{ f.rowspan_comp }}">{{ f.numero }}</td>
               <td class="comp" rowspan="{{ f.rowspan_comp }}">{{ f.componente.nombre }}</td>
             {% endif %}
-            {% if f.primera_car %}
-              <td class="act" rowspan="{{ f.rowspan_car }}">
-                {{ f.caracteristica.nombre }}
-                <div><span class="res res-{{ f.resultado }}" id="res-{{ f.caracteristica.id_caracteristica }}">
+            {% if f.primera_sub %}
+              <td class="act" rowspan="{{ f.rowspan_sub }}">
+                {{ f.subcomponente.nombre }}
+                <div><span class="res res-{{ f.resultado }}" id="res-{{ f.subcomponente.id_subcomponente }}">
                   {% if f.resultado == "SI" %}Cumple{% elif f.resultado == "NO" %}No cumple{% elif f.resultado == "NA" %}No aplica{% else %}Incompleta{% endif %}
                 </span></div>
-                {% if f.rowspan_car > 1 %}
-                  <button type="button" class="todo-si" data-car="{{ f.caracteristica.id_caracteristica }}">Marcar todo SI</button>
+                {% if f.rowspan_sub > 1 %}
+                  <button type="button" class="todo-si" data-car="{{ f.subcomponente.id_subcomponente }}">Marcar todo SI</button>
                 {% endif %}
               </td>
             {% endif %}
-            <td class="lim">• {{ f.limite.descripcion }}</td>
+            <td class="lim">• {{ f.caracteristica.descripcion }}</td>
             <td class="ck ck-si"><label title="Cumple"><input type="radio" name="cumple_{{ i }}" value="SI" {% if f.valor.cumple == "SI" %}checked{% endif %}></label></td>
             <td class="ck ck-no"><label title="No cumple"><input type="radio" name="cumple_{{ i }}" value="NO" {% if f.valor.cumple == "NO" %}checked{% endif %}></label></td>
             <td class="ck ck-na"><label title="No aplica"><input type="radio" name="cumple_{{ i }}" value="NA" {% if f.valor.cumple == "NA" %}checked{% endif %}></label></td>
@@ -169,6 +170,12 @@
       <progress id="barra" max="{{ total }}" value="{{ marcados }}"></progress>
     </span>
     <span>
+      {% if hay_eventos %}
+        <a class="btn sec descarga" href="{% url 'creador_soma:descargar_pptx' ot.id_ot equipo.id_equipo %}"
+           title="Pauta SOMA con lo último guardado">PPT SOMA</a>
+        <a class="btn sec descarga" href="{% url 'creador_soma:descargar_pdf' ot.id_ot equipo.id_equipo %}"
+           title="Pauta SOMA con lo último guardado (tarda unos segundos)">PDF SOMA</a>
+      {% endif %}
       <a class="btn sec" href="{% url 'formularios_inspecciones:seleccionar' %}">Volver</a>
       <button class="btn" type="submit">Guardar inspección</button>
     </span>

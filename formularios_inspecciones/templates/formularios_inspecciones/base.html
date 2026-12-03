@@ -42,7 +42,8 @@
 </head>
 <body>
   <div class="barra-sup">
-    <span><a href="{% url 'formularios_inspecciones:seleccionar' %}">Formularios de inspección</a></span>
+    <span><a href="{% url 'formularios_inspecciones:seleccionar' %}">Formularios de inspección</a>
+          · <a href="{% url 'data_sap:cargar_ordenes' %}">Cargar OT</a></span>
     <span>{{ request.user.get_full_name|default:request.user.username }}</span>
   </div>
   <div class="hoja">

@@ -44,6 +44,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     "formularios_inspecciones",
+    "data_sap",
+    "creador_soma",
 ]
 
 LANGUAGE_CODE = "es-cl"
@@ -145,3 +147,6 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+# LibreOffice, para convertir las pautas SOMA a PDF (creador_soma)
+SOFFICE_PATH = os.environ.get("SOFFICE_PATH", r"C:\Program Files\LibreOffice\program\soffice.exe")
