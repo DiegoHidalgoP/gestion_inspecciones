@@ -1,0 +1,42 @@
+{% extends "formularios_inspecciones/base.html" %}
+
+{% block titulo %}Polines {{ equipo.nombre }} · OT {{ ot.numero_sap }}{% endblock %}
+
+{% block estilos %}
+<style>
+  .encabezado th { width: 1%; white-space: nowrap; text-align: left; }
+  .encabezado td { font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .pie { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 12px;
+         margin: 16px -16px -16px; padding: 10px 16px; background: #fff; border-top: 2px solid var(--barra); }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h1 class="titulo-pauta">REGISTRO DE POLINES</h1>
+
+<table class="encabezado">
+  <tr>
+    <th>Actividad</th><td colspan="3">{{ ot.id_tipo_ot.descripcion|upper }}</td>
+    <th>N° OT</th><td>{{ ot.numero_sap }}</td>
+  </tr>
+  <tr>
+    <th>Equipo</th><td>{{ equipo.nombre|upper }} ({{ equipo.tag }})</td>
+    <th>Inspectores</th><td>{{ ot.id_tipo_ot.inspectores|upper }}</td>
+    <th>Fecha</th><td>{{ ot.fecha|date:"d-m-Y" }}</td>
+  </tr>
+  <tr>
+    <th>Área</th><td>{{ equipo.area.nombre|upper }}</td>
+    <th>Ubicación técnica</th><td colspan="3">{{ ot.id_tipo_ot.ubicacion_tecnica|default:"—" }}</td>
+  </tr>
+</table>
+
+<form method="post" id="form-polines">
+  {% csrf_token %}
+  {% include "formularios_inspecciones/_polines.html" %}
+  <div class="pie">
+    <a class="btn sec" href="{% url 'formularios_inspecciones:seleccionar' %}">Volver</a>
+    <button class="btn" type="submit">Guardar registro</button>
+  </div>
+</form>
+{% endblock %}

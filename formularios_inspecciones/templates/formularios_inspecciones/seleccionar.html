@@ -45,13 +45,15 @@
       <label for="ot">2. Orden de trabajo</label>
       <select id="ot" name="ot" required>
         {% if ordenes|length != 1 %}<option value="">— Selecciona la OT —</option>{% endif %}
-        {% for o in ordenes %}
-          <option value="{{ o.id_ot }}" data-equipo="{{ o.id_tipo_ot.equipo_id|default:'' }}">
-            OT {{ o.numero_sap }} · {{ o.id_tipo_ot.descripcion }}
+        {% for o, es_polines in ordenes %}
+          <option value="{{ o.id_ot }}" data-equipo="{{ o.id_tipo_ot.equipo_id|default:'' }}"
+                  {% if es_polines %}data-polines="1"{% endif %}>
+            OT {{ o.numero_sap }} · {{ o.id_tipo_ot.descripcion }}{% if es_polines %} · registro de polines{% endif %}
           </option>
         {% endfor %}
       </select>
 
+      <div id="paso-equipo">
       <label for="equipo">3. Equipo</label>
       <select id="equipo" name="equipo" required>
         <option value="">— Selecciona el equipo —</option>
@@ -62,8 +64,10 @@
         {% endfor %}
       </select>
       <p class="nota">Se elige automáticamente el equipo de la clasificación de la OT; puedes cambiarlo.</p>
+      </div>
+      <p class="nota" id="nota-polines" hidden>Esta OT abre el registro de polines con observación de su correa.</p>
 
-      <div class="acciones"><button class="btn" type="submit">Abrir pauta</button></div>
+      <div class="acciones"><button class="btn" type="submit" id="btn-abrir">Abrir pauta</button></div>
     </form>
   {% endif %}
 </div>
@@ -82,6 +86,12 @@
   const equipo = document.getElementById("equipo");
   function proponerEquipo() {
     const op = ot.selectedOptions[0];
+    // OT de polines: no se elige equipo (se usa el de su clasificación)
+    const polines = !!(op && op.dataset.polines);
+    document.getElementById("paso-equipo").hidden = polines;
+    document.getElementById("nota-polines").hidden = !polines;
+    equipo.required = !polines;
+    document.getElementById("btn-abrir").textContent = polines ? "Abrir registro de polines" : "Abrir pauta";
     const id = op && op.dataset.equipo;
     const destino = id && equipo.querySelector('option[value="' + id + '"]');
     if (destino && !destino.disabled) equipo.value = id;

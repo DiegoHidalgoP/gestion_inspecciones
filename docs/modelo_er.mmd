@@ -1,0 +1,206 @@
+erDiagram
+
+%% ===== Relaciones de areas con correas, apron, chancadores =====
+areas ||--o{ equipos : contiene
+
+%% ===== Relaciones correas, chancadores con listado de componente =====
+equipos ||--|{ componentes : conformado_por
+
+%% ===== Relación de componentes con subcomponentes =====
+componentes ||--|{ subcomponente : se_tiene
+
+%%======= Relación de evento de inspección con OT
+ordenes_sap ||--o{ evento_inspeccion : contiene
+
+%% Relacion tipo de OT con OT
+clasificacion_ot ||--o{ ordenes_sap : tiene
+
+%% Equipo al que corresponde cada clasificación de OT (obligatorio)
+equipos ||--o{ clasificacion_ot : clasifica
+
+%% Subcomponente se divide en características (ej. Caliper A..F)
+subcomponente ||--o{ caracteristicas_subcomponente : se_divide_en
+caracteristicas_subcomponente ||--o{ evento_inspeccion : inspeccionado
+
+%% Relación equipos y apron con las correas
+equipos ||--o| correas : hay
+equipos ||--o| apronfeeder : hay
+
+%% Clasificación de las pautas a la OT (pauta opcional)
+tipos_pauta |o--o{ clasificacion_ot : clasifican
+
+%% ======= temperatura_poleas
+caracteristicas_subcomponente ||--o{ ubicacion_temperatura_poleas : se_mide_en
+evento_inspeccion ||--o{ evento_temperatura_poleas : registra
+ubicacion_temperatura_poleas ||--o{ evento_temperatura_poleas : ordena
+
+%% ======= imagenes inspección
+caracteristicas_subcomponente ||--o{ evento_imagen : se_mide_en
+evento_inspeccion ||--o{ evento_imagen : registra
+
+%% ======= avisos registrados en SAP
+caracteristicas_subcomponente ||--o{ avisos_registrados : tiene
+ordenes_sap ||--o{ avisos_registrados : detecta
+avisos_registrados |o--o{ polines_registrados : presenta
+
+%% ======= polines registrados y histórico
+caracteristicas_subcomponente ||--o{ polines_registrados : guarda
+polines_registrados ||--o{ temperatura_polines : guarda
+polines_registrados ||--o{ condiciones_polin : guarda
+evento_inspeccion ||--o{ temperatura_polines : registran
+evento_inspeccion ||--o{ condiciones_polin : registran
+
+%% ===== Equipos =====
+equipos {
+    int id_equipo PK
+    int id_area FK
+    string tag UK
+    string nombre UK
+    string tipo "CORREA | APRON | PICARROCA"
+}
+
+%% Correas y apron feeder detalle
+correas {
+    int id_correa PK
+    int id_equipo FK,UK
+    int ancho
+    int grosor
+    decimal velocidad
+    int num_poleas
+}
+
+apronfeeder {
+    int id_apron PK
+    int id_equipo FK,UK
+    int ancho
+    int grosor
+    decimal velocidad
+    int num_sprocket
+}
+
+%% ===== Características de subcomponente (ej. Caliper A..F) =====
+caracteristicas_subcomponente {
+    int id_caracteristica PK
+    int id_subcomponente FK
+    string descripcion
+    int orden
+}
+
+evento_inspeccion {
+    int id_inspeccion PK
+    int id_caracteristica FK "UNIQUE(id_ot, id_caracteristica)"
+    int id_ot FK "UNIQUE(id_ot, id_caracteristica)"
+    string cumple "SI | NO | NA"
+    string observacion "nullable"
+    string num_aviso "nullable"
+    int id_usuario FK
+    datetime fecha_registro
+}
+
+%% ===== Imágenes de respaldo (varias por evento) =====
+evento_imagen {
+    int id_evento_imagen PK
+    int id_inspeccion FK
+    int id_caracteristica_subcomponente FK "= caracteristica del evento"
+    string imagen "nullable, ruta relativa a MEDIA_ROOT"
+}
+
+%% ===== Avisos registrados en SAP =====
+avisos_registrados {
+    int id_aviso PK
+    int id_caracteristica FK
+    int id_ot FK "OT en que se detectó"
+    string num_aviso UK "solo dígitos, máx. 12"
+    string descripcion
+}
+
+%% ===== Polines con observación =====
+polines_registrados {
+    int id_polin PK
+    int id_caracteristica FK "UNIQUE(id_caracteristica, mesa, estacion, posicion)"
+    int id_aviso FK "nullable"
+    int mesa
+    int estacion
+    string posicion "texto libre"
+    date fecha_inicio "fecha de la OT en que se registró"
+    date fecha_actualizacion "fecha de la última OT que lo actualizó"
+    string observacion "nullable"
+}
+
+condiciones_polin {
+    int id_evento_condicion_polin PK
+    int id_polin FK "varias por polín en una misma inspección"
+    int id_inspeccion FK
+    string condicion "texto libre"
+}
+
+temperatura_polines {
+    int id_evento_temperatura_polin PK
+    int id_polin FK "UNIQUE(id_polin, id_inspeccion)"
+    int id_inspeccion FK "UNIQUE(id_polin, id_inspeccion)"
+    double temperatura "°C"
+}
+
+%% ===== Temperatura de poleas =====
+ubicacion_temperatura_poleas {
+    int id_ubicacion_temperatura_poleas PK
+    int id_caracteristica_subcomponente FK "UNIQUE(id_caracteristica_subcomponente, lado)"
+    string lado "derecho | izquierdo"
+}
+
+evento_temperatura_poleas {
+    int id_temperatura_poleas PK
+    int id_inspeccion FK "UNIQUE(id_inspeccion, id_ubicacion_temperatura_poleas)"
+    int id_ubicacion_temperatura_poleas FK "UNIQUE(id_inspeccion, id_ubicacion_temperatura_poleas)"
+    double valor_registrado "°C"
+}
+
+%% Clasificación de las OT
+clasificacion_ot {
+    int id_tipo_ot PK
+    int id_pauta FK "nullable"
+    int id_equipo FK
+    string descripcion
+    string inspectores
+    string ubicacion_tecnica "nullable"
+    string tag "nullable"
+    string estatus "nullable"
+    int personas "nullable"
+    int hh "nullable"
+}
+
+%% Tipos de pauta
+tipos_pauta {
+    int id_pauta PK
+    string descripcion
+    string archivo "ruta al .pptx base"
+}
+
+%% ===== Ordenes de trabajo =====
+ordenes_sap {
+    int id_ot PK
+    int id_tipo_ot FK
+    string numero_sap UK
+    string descripcion
+    date fecha
+}
+
+%% ===== Areas =====
+areas {
+    int id_area PK
+    string nombre
+}
+
+%% ===== Componentes =====
+componentes {
+    int id_componente PK
+    int id_equipo FK
+    string nombre
+    string clasificacion
+}
+
+subcomponente {
+    int id_subcomponente PK
+    int id_componente FK
+    string nombre
+}

@@ -1,0 +1,217 @@
+{# Sección "Polines con observación". Requiere en el contexto: polines (RegistroPolines). #}
+<style>
+  .polines { margin-top: 18px; }
+  .polines h2 { margin: 0; padding: 6px 10px; background: var(--barra); color: #fff;
+                font-size: 14px; letter-spacing: .4px; }
+  .polines .ayuda { margin: 6px 0; font-size: 12px; color: #444; }
+  .polines table { min-width: 1360px; }
+  .polines .fecha-hist { font-size: 11px; color: #666; }
+  .polines td { vertical-align: middle; }
+  .polines td.c { text-align: center; white-space: nowrap; }
+  .polines input[type=text], .polines textarea { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #b5b5b5; }
+  .polines textarea { resize: vertical; min-height: 34px; }
+  .polines input.num { width: 70px; text-align: right; }
+  .polines input.aviso { width: 110px; }
+  .polines tr.nuevo td { background: #f3fbf4; }
+  .polines tr.con-error td { background: #fff3f3; }
+  .polines .errores { margin: 4px 0 0; padding-left: 16px; color: var(--no-borde); font-size: 12px; }
+  .polines .quitar-fila { border: 0; background: none; color: var(--no-borde); font-size: 18px; cursor: pointer; }
+  .polines .vacio { padding: 10px; text-align: center; color: #666; }
+  .polines .agregar { margin-top: 8px; }
+  .polines td.conds { min-width: 220px; }
+  .polines .cond { display: flex; gap: 2px; align-items: center; margin-bottom: 3px; }
+  .polines .quitar-cond { border: 0; background: none; color: var(--no-borde); font-size: 16px; cursor: pointer; padding: 0 2px; }
+  .polines .mas-cond { font-size: 11px; padding: 2px 6px; cursor: pointer; background: #fff; border: 1px solid var(--borde); }
+  .polines ul.hist { margin: 0; padding-left: 14px; }
+  .polines .mantener { margin-top: 4px; font-size: 11px; padding: 2px 6px; cursor: pointer;
+                       background: var(--si); border: 1px solid var(--si-borde); }
+  .polines .acciones-sup { display: flex; justify-content: flex-end; margin: 4px 0; }
+</style>
+
+<div class="polines" id="polines">
+  <h2>POLINES CON OBSERVACIÓN</h2>
+  <p class="ayuda">
+    Anota las condiciones (con «+ condición» puedes agregar varias) y la temperatura de cada polín
+    revisado en esta OT; se guardan como historial. Si no lo revisaste, deja ambos vacíos.
+    Actualiza su observación si cambió.
+    Agrega con «Agregar polín» los que tengan una observación nueva. Las filas sin datos se ignoran.
+    «Mantener» copia a esta OT las condiciones de la última OT registrada.
+  </p>
+  {% if polines.existentes %}
+    <div class="acciones-sup">
+      <button type="button" class="mantener" id="mantener-todas"
+              title="Copia la última condición a cada polín que aún no tenga condiciones en esta OT">Mantener condiciones de todos</button>
+    </div>
+  {% endif %}
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Mesa</th><th>Estación</th><th>Posición</th><th>Observación</th>
+          <th>Registrado</th><th>Actualizado</th>
+          <th>Última condición</th><th>Condiciones esta OT</th>
+          <th>Última temp.</th><th>Temp. esta OT (°C)</th><th>N° aviso</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="polines-cuerpo">
+        {% for f in polines.existentes %}
+          <tr class="{% if f.errores %}con-error{% endif %}">
+            <td class="c">{{ f.polin.mesa }}</td>
+            <td class="c">{{ f.polin.estacion }}</td>
+            <td>{{ f.polin.posicion }}</td>
+            <td>
+              <textarea name="polin_obs_{{ f.polin.id_polin }}" rows="1" placeholder="Opcional">{{ f.obs }}</textarea>
+              {% if f.errores %}<ul class="errores">{% for e in f.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+            </td>
+            <td class="c">{{ f.polin.fecha_inicio|date:"d-m-Y" }}</td>
+            <td class="c">{{ f.polin.fecha_actualizacion|date:"d-m-Y" }}</td>
+            <td>
+              {% if f.ultimas_cond %}
+                <ul class="hist">{% for c in f.ultimas_cond %}<li>{{ c }}</li>{% endfor %}</ul>
+                <div class="fecha-hist">{{ f.fecha_ultimas_cond|date:"d-m-Y" }}</div>
+                <button type="button" class="mantener mantener-uno" data-ultimas="{{ f.ultimas_cond_json }}"
+                        title="Copiar estas condiciones a esta OT">Mantener</button>
+              {% else %}—{% endif %}
+            </td>
+            <td class="conds">
+              <div class="lista-cond" data-nombre="polin_cond_{{ f.polin.id_polin }}">
+                {% for c in f.conds %}
+                  <div class="cond"><input type="text" name="polin_cond_{{ f.polin.id_polin }}" value="{{ c }}" maxlength="120" placeholder="Condición"><button type="button" class="quitar-cond" title="Quitar condición">×</button></div>
+                {% empty %}
+                  <div class="cond"><input type="text" name="polin_cond_{{ f.polin.id_polin }}" maxlength="120" placeholder="Condición"><button type="button" class="quitar-cond" title="Quitar condición">×</button></div>
+                {% endfor %}
+              </div>
+              <button type="button" class="mas-cond">+ condición</button>
+            </td>
+            <td class="c">
+              {% if f.ultima_temp %}{{ f.ultima_temp.temperatura|floatformat:"-1" }} °C
+                <div class="fecha-hist">{{ f.ultima_temp.evento.ot.fecha|date:"d-m-Y" }}</div>
+              {% else %}—{% endif %}
+            </td>
+            <td class="c">
+              <input type="text" class="num" name="polin_temp_{{ f.polin.id_polin }}" value="{{ f.temp }}"
+                     inputmode="decimal" maxlength="7" placeholder="°C">
+            </td>
+            <td class="c"><input type="text" class="aviso" name="polin_aviso_{{ f.polin.id_polin }}" value="{{ f.aviso }}"
+                                 inputmode="numeric" maxlength="12" pattern="\d*" placeholder="Opcional"></td>
+            <td></td>
+          </tr>
+        {% endfor %}
+        {% for f in polines.nuevos %}
+          <tr class="nuevo {% if f.errores %}con-error{% endif %}">
+            <td><input type="text" class="num" name="polnuevo_mesa_{{ f.n }}" value="{{ f.mesa }}" inputmode="numeric" placeholder="N°"></td>
+            <td><input type="text" class="num" name="polnuevo_estacion_{{ f.n }}" value="{{ f.estacion }}" inputmode="numeric" placeholder="N°"></td>
+            <td><input type="text" name="polnuevo_posicion_{{ f.n }}" value="{{ f.posicion }}" maxlength="60" placeholder="p. ej. carga central"></td>
+            <td>
+              <textarea name="polnuevo_obs_{{ f.n }}" rows="1" placeholder="Opcional">{{ f.obs }}</textarea>
+              {% if f.errores %}<ul class="errores">{% for e in f.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+            </td>
+            <td class="c" colspan="3">Nuevo</td>
+            <td class="conds">
+              <div class="lista-cond" data-nombre="polnuevo_cond_{{ f.n }}">
+                {% for c in f.conds %}
+                  <div class="cond"><input type="text" name="polnuevo_cond_{{ f.n }}" value="{{ c }}" maxlength="120" placeholder="Condición"><button type="button" class="quitar-cond" title="Quitar condición">×</button></div>
+                {% empty %}
+                  <div class="cond"><input type="text" name="polnuevo_cond_{{ f.n }}" maxlength="120" placeholder="Condición"><button type="button" class="quitar-cond" title="Quitar condición">×</button></div>
+                {% endfor %}
+              </div>
+              <button type="button" class="mas-cond">+ condición</button>
+            </td>
+            <td class="c">—</td>
+            <td class="c"><input type="text" class="num" name="polnuevo_temp_{{ f.n }}" value="{{ f.temp }}" inputmode="decimal" maxlength="7" placeholder="°C"></td>
+            <td class="c"><input type="text" class="aviso" name="polnuevo_aviso_{{ f.n }}" value="{{ f.aviso }}" inputmode="numeric" maxlength="12" pattern="\d*" placeholder="Opcional"></td>
+            <td class="c"><button type="button" class="quitar-fila" title="Quitar fila">×</button></td>
+          </tr>
+        {% endfor %}
+        {% if not polines.existentes and not polines.nuevos %}
+          <tr class="fila-vacia"><td colspan="12" class="vacio">No hay polines con observación registrados en esta correa.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  <button type="button" class="btn sec agregar" id="agregar-polin">+ Agregar polín</button>
+
+  <template id="plantilla-polin">
+    <tr class="nuevo">
+      <td><input type="text" class="num" name="polnuevo_mesa___N__" inputmode="numeric" placeholder="N°"></td>
+      <td><input type="text" class="num" name="polnuevo_estacion___N__" inputmode="numeric" placeholder="N°"></td>
+      <td><input type="text" name="polnuevo_posicion___N__" maxlength="60" placeholder="p. ej. carga central"></td>
+      <td><textarea name="polnuevo_obs___N__" rows="1" placeholder="Opcional"></textarea></td>
+      <td class="c" colspan="3">Nuevo</td>
+      <td class="conds">
+              <div class="lista-cond" data-nombre="polnuevo_cond___N__">
+                {% for c in sin_valores %}
+                  <div class="cond"><input type="text" name="polnuevo_cond___N__" value="{{ c }}" maxlength="120" placeholder="Condición"><button type="button" class="quitar-cond" title="Quitar condición">×</button></div>
+                {% empty %}
+                  <div class="cond"><input type="text" name="polnuevo_cond___N__" maxlength="120" placeholder="Condición"><button type="button" class="quitar-cond" title="Quitar condición">×</button></div>
+                {% endfor %}
+              </div>
+              <button type="button" class="mas-cond">+ condición</button>
+            </td>
+      <td class="c">—</td>
+      <td class="c"><input type="text" class="num" name="polnuevo_temp___N__" inputmode="decimal" maxlength="7" placeholder="°C"></td>
+      <td class="c"><input type="text" class="aviso" name="polnuevo_aviso___N__" inputmode="numeric" maxlength="12" pattern="\d*" placeholder="Opcional"></td>
+      <td class="c"><button type="button" class="quitar-fila" title="Quitar fila">×</button></td>
+    </tr>
+  </template>
+</div>
+
+<script>
+(function () {
+  const cuerpo = document.getElementById("polines-cuerpo");
+  const plantilla = document.getElementById("plantilla-polin");
+  let siguiente = {{ polines.nuevos|length }} + 1000;  // índices sin choque con filas devueltas por error
+
+  document.getElementById("agregar-polin").addEventListener("click", function () {
+    const vacia = cuerpo.querySelector(".fila-vacia");
+    if (vacia) vacia.remove();
+    const html = plantilla.innerHTML.replaceAll("__N__", String(siguiente++));
+    cuerpo.insertAdjacentHTML("beforeend", html);
+    cuerpo.lastElementChild.querySelector("input").focus();
+  });
+
+  // «Mantener»: copia las condiciones de la última OT a los campos de esta OT
+  function nuevoCampo(lista, valor) {
+    const fila = document.createElement("div");
+    fila.className = "cond";
+    fila.innerHTML = '<input type="text" maxlength="120" placeholder="Condición">' +
+                     '<button type="button" class="quitar-cond" title="Quitar condición">×</button>';
+    const input = fila.querySelector("input");
+    input.name = lista.dataset.nombre;
+    input.value = valor || "";
+    lista.append(fila);
+    return input;
+  }
+  function mantener(boton) {
+    const lista = boton.closest("tr").querySelector(".lista-cond");
+    const ultimas = JSON.parse(boton.dataset.ultimas);
+    const actuales = Array.from(lista.querySelectorAll("input")).map(i => i.value.trim()).filter(Boolean);
+    lista.innerHTML = "";
+    const todas = actuales.concat(ultimas.filter(c => !actuales.some(a => a.toUpperCase() === c.toUpperCase())));
+    (todas.length ? todas : [""]).forEach(c => nuevoCampo(lista, c));
+  }
+  const todas = document.getElementById("mantener-todas");
+  if (todas) todas.addEventListener("click", function () {
+    cuerpo.querySelectorAll(".mantener-uno").forEach(function (b) {
+      const vacia = !Array.from(b.closest("tr").querySelectorAll(".lista-cond input")).some(i => i.value.trim());
+      if (vacia) mantener(b);
+    });
+  });
+
+  cuerpo.addEventListener("click", function (ev) {
+    const t = ev.target;
+    if (t.classList.contains("mantener-uno")) mantener(t);
+    if (t.classList.contains("quitar-fila")) t.closest("tr").remove();
+
+    // Varias condiciones por polín: agregar / quitar campos
+    if (t.classList.contains("mas-cond")) {
+      nuevoCampo(t.closest("td").querySelector(".lista-cond")).focus();
+    }
+    if (t.classList.contains("quitar-cond")) {
+      const lista = t.closest(".lista-cond");
+      if (lista.querySelectorAll(".cond").length > 1) t.closest(".cond").remove();
+      else t.closest(".cond").querySelector("input").value = "";  // siempre queda un campo
+    }
+  });
+})();
+</script>

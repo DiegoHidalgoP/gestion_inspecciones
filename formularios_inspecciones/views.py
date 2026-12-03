@@ -5,13 +5,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from data_sap.models import OrdenSap
 
-from .models import CaracteristicaSubcomponente, Equipo, EventoInspeccion
+from . import polines as reg_polines
+from .models import (PAUTA_POLINES, CaracteristicaSubcomponente, Equipo, EventoImagen,
+                     EventoInspeccion, EventoTemperaturaPolea)
 
 CUMPLE_VALIDOS = {c.value for c in EventoInspeccion.Cumple}
 SECCION_POR_DEFECTO = "ACTIVIDADES DE INSPECCIÓN"
@@ -22,9 +24,15 @@ PAUTA_FORMULARIO = 2
 
 
 def ordenes_del_formulario():
+    """OT de la pauta CP01 y OT de inspección de polines."""
     return (OrdenSap.objects
-            .filter(id_tipo_ot__pauta_id=PAUTA_FORMULARIO)
+            .filter(Q(id_tipo_ot__pauta_id=PAUTA_FORMULARIO)
+                    | Q(id_tipo_ot__pauta__descripcion=PAUTA_POLINES))
             .select_related("id_tipo_ot__pauta", "id_tipo_ot__equipo"))
+
+
+def es_ot_polines(ot):
+    return ot.id_tipo_ot.pauta is not None and ot.id_tipo_ot.pauta.descripcion == PAUTA_POLINES
 
 
 def _leer_fecha(texto):
@@ -71,9 +79,12 @@ def seleccionar_inspeccion(request):
     if request.method == "POST":
         id_ot = request.POST.get("ot", "")
         id_equipo = request.POST.get("equipo", "")
+        elegida = base.filter(pk=id_ot).first() if id_ot.isdigit() else None
+        if elegida is not None and es_ot_polines(elegida):
+            return redirect("formularios_inspecciones:polines", id_ot=elegida.id_ot)
         if not (id_ot.isdigit() and id_equipo.isdigit()):
             messages.error(request, "Selecciona una OT y un equipo.")
-        elif not base.filter(pk=id_ot).exists():
+        elif elegida is None:
             messages.error(request, "La OT elegida no corresponde a esta pauta.")
         else:
             return redirect("formularios_inspecciones:pauta", id_ot=id_ot, id_equipo=id_equipo)
@@ -81,9 +92,27 @@ def seleccionar_inspeccion(request):
     return render(request, "formularios_inspecciones/seleccionar.html", {
         "fechas": fechas,
         "fecha": fecha,
-        "ordenes": ordenes,
+        "ordenes": [(o, es_ot_polines(o)) for o in ordenes],
         "equipos": [(e, e.id_equipo in con_pauta) for e in equipos],
     })
+
+
+MAX_IMAGENES = 5            # por punto de inspección
+MAX_MB_IMAGEN = 10          # por archivo
+TEMPERATURA_MIN, TEMPERATURA_MAX = -40, 250  # °C aceptados en el formulario
+TEMPERATURA_NORMAL = 70  # °C, condición normal de operación del pillow block
+
+
+def _texto_temperatura(valor):
+    return f"{valor:g}".replace(".", ",") if valor is not None else ""
+
+
+def _leer_temperatura(texto):
+    """'65,5' -> 65.5; None si no es un número."""
+    try:
+        return float(texto.replace(",", "."))
+    except ValueError:
+        return None
 
 
 def _armar_pauta(equipo, eventos, valores_post=None, errores=None):
@@ -92,7 +121,7 @@ def _armar_pauta(equipo, eventos, valores_post=None, errores=None):
     errores = errores or {}
     componentes = (
         equipo.componentes.order_by("id_componente")
-        .prefetch_related("subcomponentes__caracteristicas")
+        .prefetch_related("subcomponentes__caracteristicas__ubicaciones_temperatura")
     )
 
     secciones = []
@@ -101,6 +130,8 @@ def _armar_pauta(equipo, eventos, valores_post=None, errores=None):
     total_marcados = 0
 
     for comp in componentes:
+        if comp.es_polines:
+            continue  # va en su propia sección (registro de polines)
         subcomponentes = [
             (sub, list(sub.caracteristicas.all()))
             for sub in comp.subcomponentes.order_by("id_subcomponente")
@@ -122,9 +153,24 @@ def _armar_pauta(equipo, eventos, valores_post=None, errores=None):
                         "cumple": ev.cumple if ev else "",
                         "observacion": (ev.observacion or "") if ev else "",
                         "aviso": (ev.num_aviso or "") if ev else "",
+                        "temps": {
+                            t.ubicacion_id: _texto_temperatura(t.valor_registrado)
+                            for t in ev.temperaturas.all()
+                        } if ev else {},
                     }
+                temps = []
+                for u in car.ubicaciones_temperatura.all():
+                    texto = v["temps"].get(u.id_ubicacion_temperatura_poleas, "")
+                    medida = _leer_temperatura(texto) if texto else None
+                    temps.append({"ubicacion": u, "valor": texto,
+                                  "alta": medida is not None and medida > TEMPERATURA_NORMAL})
                 filas_sub.append({
                     "caracteristica": car,
+                    "temps": temps,
+                    "imagenes": [
+                        {"img": img, "quitar": img.pk in v.get("borrar", ())}
+                        for img in (ev.imagenes.all() if ev else [])
+                    ],
                     "evento": ev,
                     "valor": v,
                     "errores": errores.get(car.id_caracteristica, []),
@@ -156,12 +202,16 @@ def pauta_inspeccion(request, id_ot, id_equipo):
         return redirect("formularios_inspecciones:seleccionar")
     equipo = get_object_or_404(Equipo.objects.select_related("area"), pk=id_equipo)
 
+    car_polines = reg_polines.caracteristica_polines(equipo)
     caracteristicas = list(
         CaracteristicaSubcomponente.objects.filter(subcomponente__componente__equipo=equipo)
+        .exclude(pk=car_polines.pk if car_polines else None)
+        .prefetch_related("ubicaciones_temperatura")
     )
     eventos = {
         e.caracteristica_id: e
         for e in EventoInspeccion.objects.filter(ot=ot, caracteristica__in=caracteristicas)
+        .prefetch_related("temperaturas", "imagenes")
     }
 
     if request.method == "POST":
@@ -173,61 +223,101 @@ def pauta_inspeccion(request, id_ot, id_equipo):
             cumple = request.POST.get(f"cumple_{i}", "")
             obs = request.POST.get(f"obs_{i}", "").strip()
             aviso = request.POST.get(f"aviso_{i}", "").strip()
-            imagen = request.FILES.get(f"img_{i}")
-            borrar = request.POST.get(f"borrar_img_{i}") == "1"
-            valores_post[i] = {"cumple": cumple, "observacion": obs, "aviso": aviso}
+            imagenes = request.FILES.getlist(f"img_{i}")
+            ev_actual = eventos.get(i)
+            ids_actuales = {img.pk for img in ev_actual.imagenes.all()} if ev_actual else set()
+            borrar = {int(x) for x in request.POST.getlist(f"borrar_img_{i}")
+                      if x.isdigit() and int(x) in ids_actuales}
+            ubicaciones = list(car.ubicaciones_temperatura.all())
+            textos_temp = {
+                u.id_ubicacion_temperatura_poleas:
+                    request.POST.get(f"temp_{i}_{u.id_ubicacion_temperatura_poleas}", "").strip()
+                for u in ubicaciones
+            }
+            valores_post[i] = {"cumple": cumple, "observacion": obs, "aviso": aviso,
+                               "temps": textos_temp, "borrar": borrar}
 
             err = []
+            temps = {}
+            for u in ubicaciones:
+                texto = textos_temp[u.id_ubicacion_temperatura_poleas]
+                if not texto:
+                    continue
+                valor = _leer_temperatura(texto)
+                if valor is None or not TEMPERATURA_MIN <= valor <= TEMPERATURA_MAX:
+                    err.append(f"Temperatura {u.sigla}: ingresa un número entre "
+                               f"{TEMPERATURA_MIN} y {TEMPERATURA_MAX} °C.")
+                else:
+                    temps[u] = valor
+            if ubicaciones and cumple in ("SI", "NO") and len(temps) < len(ubicaciones):
+                faltan = ", ".join(u.sigla for u in ubicaciones if u not in temps)
+                if not any(e.startswith("Temperatura") for e in err):
+                    err.append(f"Registra la temperatura medida ({faltan}).")
             if cumple and cumple not in CUMPLE_VALIDOS:
                 err.append("Valor de 'cumple' no válido.")
-            if not cumple and (obs or aviso or imagen):
-                err.append("Marca SI, NO o N/A antes de agregar observación, aviso o imagen.")
+            if not cumple and (obs or aviso or imagenes or any(textos_temp.values())):
+                err.append("Marca SI, NO o N/A antes de agregar observación, aviso, "
+                           "temperatura o imagen.")
             if cumple == "NO" and not obs:
                 err.append("Si no cumple, describe el hallazgo en la observación.")
             if aviso and not (aviso.isdigit() and len(aviso) <= 12):
                 err.append("El N° de aviso debe tener solo dígitos (máx. 12).")
-            if imagen:
+            validas = []
+            for archivo in imagenes:
+                if archivo.size > MAX_MB_IMAGEN * 1024 * 1024:
+                    err.append(f"«{archivo.name}» pesa más de {MAX_MB_IMAGEN} MB.")
+                    continue
                 try:
-                    imagen = validador_imagen.clean(imagen)
+                    validas.append(validador_imagen.clean(archivo))
                 except ValidationError:
-                    err.append("El archivo adjunto no es una imagen válida.")
+                    err.append(f"«{archivo.name}» no es una imagen válida.")
+            if len(ids_actuales) - len(borrar) + len(imagenes) > MAX_IMAGENES:
+                err.append(f"Máximo {MAX_IMAGENES} imágenes por punto "
+                           f"(ya hay {len(ids_actuales) - len(borrar)}).")
             if err:
                 errores[i] = err
             elif cumple:
-                a_guardar.append((car, cumple, obs, aviso, imagen, borrar))
+                # N/A: no se midió, se descartan las temperaturas
+                a_guardar.append((car, cumple, obs, aviso, validas, borrar,
+                                  {} if cumple == "NA" else temps))
 
-        if errores:
+        polines = reg_polines.armar(car_polines, ot, request.POST) if car_polines else None
+        n_errores = len(errores) + (polines.errores if polines else 0)
+        if n_errores:
             messages.error(
                 request,
-                f"No se guardó nada: hay {len(errores)} punto(s) con errores (marcados en rojo). "
+                f"No se guardó nada: hay {n_errores} punto(s) con errores (marcados en rojo). "
                 "Si habías adjuntado imágenes, vuelve a seleccionarlas.",
             )
             secciones, total, marcados = _armar_pauta(equipo, eventos, valores_post, errores)
             return render(request, "formularios_inspecciones/pauta.html", {
                 "ot": ot, "equipo": equipo, "secciones": secciones,
-                "total": total, "marcados": marcados,
+                "total": total, "marcados": marcados, "polines": polines,
             }, status=400)
 
-        archivos_a_borrar = []
         with transaction.atomic():
-            for car, cumple, obs, aviso, imagen, borrar in a_guardar:
+            for car, cumple, obs, aviso, imagenes, borrar, temps in a_guardar:
                 ev = eventos.get(car.id_caracteristica) or EventoInspeccion(ot=ot, caracteristica=car)
                 ev.cumple = cumple
                 ev.observacion = obs or None
                 ev.num_aviso = aviso or None
                 ev.usuario = request.user
-                if (imagen or borrar) and ev.imagen:
-                    archivos_a_borrar.append(ev.imagen.name)
-                    ev.imagen = None
-                if imagen:
-                    ev.imagen = imagen
                 ev.save()
-            transaction.on_commit(lambda: [
-                EventoInspeccion._meta.get_field("imagen").storage.delete(n)
-                for n in archivos_a_borrar
-            ])
+                # El archivo se borra del disco con la señal post_delete de EventoImagen
+                ev.imagenes.filter(pk__in=borrar).delete()
+                for archivo in imagenes:
+                    EventoImagen.objects.create(evento=ev, imagen=archivo)
+                if car.ubicaciones_temperatura.all():
+                    ev.temperaturas.exclude(ubicacion__in=list(temps)).delete()
+                    for u, valor in temps.items():
+                        EventoTemperaturaPolea.objects.update_or_create(
+                            evento=ev, ubicacion=u, defaults={"valor_registrado": valor})
+            n_polines = reg_polines.guardar(polines, request.user) if polines else 0
 
-        messages.success(request, f"Inspección guardada: {len(a_guardar)} punto(s) registrados.")
+        texto = f"Inspección guardada: {len(a_guardar)} punto(s) registrados"
+        if n_polines:
+            texto += f" y {n_polines} polín(es) actualizados"
+        messages.success(request, texto + ".")
         return redirect(reverse("formularios_inspecciones:pauta", args=[ot.id_ot, equipo.id_equipo]))
 
     secciones, total, marcados = _armar_pauta(equipo, eventos)
@@ -235,4 +325,39 @@ def pauta_inspeccion(request, id_ot, id_equipo):
         "ot": ot, "equipo": equipo, "secciones": secciones,
         "total": total, "marcados": marcados,
         "hay_eventos": bool(eventos),
+        "polines": reg_polines.armar(car_polines, ot) if car_polines else None,
     })
+
+
+@login_required
+def polines_inspeccion(request, id_ot):
+    """Formulario de las OT de inspección de polines: registro de polines con observación."""
+    ot = get_object_or_404(OrdenSap.objects.select_related("id_tipo_ot__pauta", "id_tipo_ot__equipo__area"),
+                           pk=id_ot)
+    if not es_ot_polines(ot):
+        messages.error(request, f"La OT {ot.numero_sap} no es una inspección de polines.")
+        return redirect("formularios_inspecciones:seleccionar")
+    equipo = ot.id_tipo_ot.equipo
+    car = reg_polines.caracteristica_polines(equipo)
+    if car is None:
+        messages.error(request, f"El equipo {equipo.nombre} no tiene cargado el componente "
+                                "«Polines» con la característica «Polines con observación».")
+        return redirect("formularios_inspecciones:seleccionar")
+
+    if request.method == "POST":
+        polines = reg_polines.armar(car, ot, request.POST)
+        if polines.errores:
+            messages.error(request, f"No se guardó nada: hay {polines.errores} polín(es) con errores "
+                                    "(marcados en rojo).")
+            return render(request, "formularios_inspecciones/polines.html",
+                          {"ot": ot, "equipo": equipo, "polines": polines}, status=400)
+        with transaction.atomic():
+            n = reg_polines.guardar(polines, request.user)
+        if n:
+            messages.success(request, f"Registro de polines guardado: {n} polín(es) actualizados.")
+        else:
+            messages.success(request, "No había cambios que guardar.")
+        return redirect("formularios_inspecciones:polines", id_ot=ot.id_ot)
+
+    return render(request, "formularios_inspecciones/polines.html",
+                  {"ot": ot, "equipo": equipo, "polines": reg_polines.armar(car, ot)})

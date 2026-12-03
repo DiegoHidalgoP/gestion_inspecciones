@@ -40,7 +40,15 @@
   textarea { resize: vertical; min-height: 42px; }
   textarea:required { border-color: var(--no-borde); background: #fff8f8; }
   .img input[type=file] { width: 100%; font-size: 12px; }
-  .img .actual { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .img .pendientes { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+  .img .pendientes li { position: relative; }
+  .img .pendientes img { width: 48px; height: 48px; object-fit: cover; border: 2px solid var(--si-borde); display: block; }
+  .img .pendientes button { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0;
+                            border: 1px solid var(--no-borde); border-radius: 50%; background: #fff;
+                            color: var(--no-borde); font: 700 12px/1 sans-serif; cursor: pointer; }
+  .img .aviso-img { color: var(--no-borde); font-size: 11px; margin-top: 2px; }
+  .img .galeria { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }
+  .img .actual { display: flex; gap: 4px; align-items: center; }
   .img .actual img { width: 48px; height: 48px; object-fit: cover; border: 1px solid var(--borde); }
 
   .res { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 11px;
@@ -51,6 +59,12 @@
   .res-INCOMPLETA { background: var(--inc); border-color: var(--inc-borde); }
   .todo-si { display: block; margin-top: 6px; font-size: 11px; padding: 2px 6px;
              cursor: pointer; background: #fff; border: 1px solid var(--borde); }
+
+  .temps { display: flex; gap: 10px; margin-top: 6px; }
+  .temps label { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
+  .temps input { width: 64px; font: inherit; padding: 3px 5px; border: 1px solid #b5b5b5; text-align: right; }
+  .temps input.alta { border-color: var(--no-borde); background: var(--no); }
+  .temps input:required:placeholder-shown { border-color: var(--inc-borde); background: #fffbea; }
 
   tr.con-error td { background: #fff3f3; }
   .errores { margin: 4px 0 0; padding-left: 16px; color: var(--no-borde); font-size: 12px; }
@@ -133,7 +147,20 @@
                 {% endif %}
               </td>
             {% endif %}
-            <td class="lim">• {{ f.caracteristica.descripcion }}</td>
+            <td class="lim">• {{ f.caracteristica.descripcion }}
+              {% if f.temps %}
+                <div class="temps">
+                  {% for t in f.temps %}
+                    <label title="Temperatura lado {{ t.ubicacion.lado }}">{{ t.ubicacion.sigla }}
+                      <input type="text" name="temp_{{ i }}_{{ t.ubicacion.id_ubicacion_temperatura_poleas }}"
+                             value="{{ t.valor }}" inputmode="decimal" maxlength="7" placeholder="°C"
+                             class="{% if t.alta %}alta{% endif %}"
+                             {% if f.valor.cumple == "SI" or f.valor.cumple == "NO" %}required{% endif %}> °C
+                    </label>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </td>
             <td class="ck ck-si"><label title="Cumple"><input type="radio" name="cumple_{{ i }}" value="SI" {% if f.valor.cumple == "SI" %}checked{% endif %}></label></td>
             <td class="ck ck-no"><label title="No cumple"><input type="radio" name="cumple_{{ i }}" value="NO" {% if f.valor.cumple == "NO" %}checked{% endif %}></label></td>
             <td class="ck ck-na"><label title="No aplica"><input type="radio" name="cumple_{{ i }}" value="NA" {% if f.valor.cumple == "NA" %}checked{% endif %}></label></td>
@@ -145,13 +172,20 @@
               <input type="text" name="aviso_{{ i }}" value="{{ f.valor.aviso }}" inputmode="numeric" maxlength="12" pattern="\d*" placeholder="Opcional">
             </td>
             <td class="img">
-              {% if f.evento.imagen %}
-                <div class="actual">
-                  <a href="{{ f.evento.imagen.url }}" target="_blank" rel="noopener"><img src="{{ f.evento.imagen.url }}" alt="Respaldo"></a>
-                  <label><input type="checkbox" name="borrar_img_{{ i }}" value="1"> Quitar</label>
+              {% if f.imagenes %}
+                <div class="galeria">
+                  {% for im in f.imagenes %}
+                    <div class="actual">
+                      <a href="{{ im.img.imagen.url }}" target="_blank" rel="noopener"><img src="{{ im.img.imagen.url }}" alt="Respaldo {{ forloop.counter }}"></a>
+                      <label><input type="checkbox" name="borrar_img_{{ i }}" value="{{ im.img.id_evento_imagen }}" {% if im.quitar %}checked{% endif %}> Quitar</label>
+                    </div>
+                  {% endfor %}
                 </div>
               {% endif %}
-              <input type="file" name="img_{{ i }}" accept="image/*">
+              <input type="file" name="img_{{ i }}" accept="image/*" multiple class="subir-img"
+                     title="Puedes elegir varias imágenes (máx. 5 por punto, 10 MB c/u)">
+              <ul class="pendientes"></ul>
+              <div class="aviso-img"></div>
             </td>
           </tr>
           {% endwith %}
@@ -163,6 +197,8 @@
   {% empty %}
     <p>Este equipo todavía no tiene componentes con puntos de inspección cargados.</p>
   {% endfor %}
+
+  {% if polines %}{% include "formularios_inspecciones/_polines.html" %}{% endif %}
 
   <div class="pie">
     <span class="progreso">
@@ -217,6 +253,10 @@
     const tr = ev.target.closest("tr");
     // Observación obligatoria cuando NO cumple
     tr.querySelector("textarea").required = ev.target.value === "NO";
+    // Temperaturas obligatorias cuando se marca SI o NO
+    tr.querySelectorAll(".temps input").forEach(function (inp) {
+      inp.required = ev.target.value !== "NA";
+    });
     actualizarCaracteristica(tr.dataset.car);
     actualizarProgreso();
   });
@@ -227,9 +267,68 @@
         const si = tr.querySelector('input[value="SI"]');
         si.checked = true;
         tr.querySelector("textarea").required = false;
+        tr.querySelectorAll(".temps input").forEach(function (inp) { inp.required = true; });
       });
       actualizarCaracteristica(btn.dataset.car);
       actualizarProgreso();
+    });
+  });
+
+  // Temperatura sobre la condición normal de operación (70 °C) se resalta
+  form.addEventListener("input", function (ev) {
+    if (!ev.target.closest(".temps")) return;
+    const v = parseFloat(ev.target.value.replace(",", "."));
+    ev.target.classList.toggle("alta", !isNaN(v) && v > 70);
+  });
+
+  // Imágenes: cada selección se SUMA a las anteriores (el navegador por defecto las reemplaza)
+  const MAX_IMAGENES = 5, MAX_MB = 10;
+  form.querySelectorAll("input.subir-img").forEach(function (input) {
+    const celda = input.closest("td");
+    const lista = celda.querySelector(".pendientes");
+    const aviso = celda.querySelector(".aviso-img");
+    let acumulado = new DataTransfer();
+
+    function guardadas() {  // fotos ya guardadas que no se marcaron para quitar
+      return celda.querySelectorAll('.galeria input[type=checkbox]:not(:checked)').length;
+    }
+
+    function dibujar() {
+      input.files = acumulado.files;
+      lista.innerHTML = "";
+      Array.from(acumulado.files).forEach(function (archivo, n) {
+        const li = document.createElement("li");
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(archivo);
+        img.title = archivo.name + " (se sube al guardar)";
+        img.onload = function () { URL.revokeObjectURL(img.src); };
+        const quitar = document.createElement("button");
+        quitar.type = "button"; quitar.textContent = "×"; quitar.title = "No subir esta imagen";
+        quitar.addEventListener("click", function () {
+          const nuevo = new DataTransfer();
+          Array.from(acumulado.files).forEach(function (f, m) { if (m !== n) nuevo.items.add(f); });
+          acumulado = nuevo; aviso.textContent = ""; dibujar();
+        });
+        li.append(img, quitar);
+        lista.append(li);
+      });
+    }
+
+    input.addEventListener("change", function () {
+      const mensajes = [];
+      Array.from(input.files).forEach(function (f) {
+        const repetida = Array.from(acumulado.files).some(function (a) {
+          return a.name === f.name && a.size === f.size && a.lastModified === f.lastModified;
+        });
+        if (repetida) return;
+        if (f.size > MAX_MB * 1024 * 1024) { mensajes.push(f.name + " pesa más de " + MAX_MB + " MB."); return; }
+        if (guardadas() + acumulado.files.length >= MAX_IMAGENES) {
+          mensajes.push("Máximo " + MAX_IMAGENES + " imágenes por punto."); return;
+        }
+        acumulado.items.add(f);
+      });
+      aviso.textContent = Array.from(new Set(mensajes)).join(" ");
+      dibujar();
     });
   });
 

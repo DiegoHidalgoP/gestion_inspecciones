@@ -166,6 +166,12 @@ def _obs_vineta(ev, con_descripcion):
     partes = []
     if ev.observacion:
         partes.append(ev.observacion.strip())
+    temperaturas = " · ".join(
+        f"{t.ubicacion.sigla} {t.valor_registrado:g} °C".replace(".", ",")
+        for t in ev.temperaturas.all()
+    )
+    if temperaturas:
+        partes.append(temperaturas)
     if ev.num_aviso:
         partes.append(f"Aviso {ev.num_aviso}")
     if not partes:
@@ -219,6 +225,7 @@ def llenar_pauta(ot, equipo):
     subcomponentes = [
         sub
         for comp in equipo.componentes.order_by("id_componente").prefetch_related("subcomponentes__caracteristicas")
+        if not comp.es_polines  # el registro de polines no tiene filas en la pauta SOMA
         for sub in comp.subcomponentes.order_by("id_subcomponente")
     ]
     if not subcomponentes:
@@ -228,6 +235,7 @@ def llenar_pauta(ot, equipo):
         for e in EventoInspeccion.objects.filter(
             ot=ot, caracteristica__subcomponente__componente__equipo=equipo)
         .select_related("caracteristica")
+        .prefetch_related("temperaturas__ubicacion")
     }
 
     advertencias, usadas = [], 0
